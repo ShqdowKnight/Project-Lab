@@ -23,6 +23,16 @@ COLOR_SETTINGS.forEach(({ id, cssVar }) => {
   if (saved) document.documentElement.style.setProperty(cssVar, saved);
 });
 
+const FONTS = [
+  "Inter", "Roboto", "Open Sans", "Lato", "Montserrat", "Poppins", "Nunito", "Source Sans 3",
+  "Work Sans", "Raleway", "Merriweather", "Lora", "Playfair Display", "PT Sans", "Ubuntu", "Quicksand",
+  "DM Sans", "Fira Sans", "IBM Plex Sans", "Atkinson Hyperlegible", "Lexend", "Comic Neue",
+  "Roboto Mono", "Space Grotesk"
+];
+const DYSLEXIC_FONT_URL = "https://cdn.jsdelivr.net/fontsource/css/opendyslexic@latest/index.css";
+
+applyFont();
+
 /* Functions */
 async function apiFetch(url) {
   const cached = sessionStorage.getItem(url);
@@ -46,6 +56,55 @@ async function apiFetch(url) {
   return data;
 }
 
+function applyFont() {
+  const dyslexic = localStorage.getItem("dyslexicFont") === "1";
+  const chosen = localStorage.getItem("fontFamily");
+
+  let family = null;
+  let href = null;
+  if (dyslexic) {
+    family = "OpenDyslexic";
+    href = DYSLEXIC_FONT_URL;
+  } else if (FONTS.includes(chosen)) {
+    family = chosen;
+    href = `https://fonts.googleapis.com/css2?family=${chosen.replace(/ /g, "+")}:wght@400;700&display=swap`;
+  }
+
+  const parent = document.head || document.documentElement;
+  let link = document.getElementById("font-link");
+  let style = document.getElementById("font-style");
+
+  if (!family) {
+    if (link) link.remove();
+    if (style) style.remove();
+    return;
+  }
+
+  if (!link) {
+    link = document.createElement("link");
+    link.id = "font-link";
+    link.rel = "stylesheet";
+    parent.appendChild(link);
+  }
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "font-style";
+    parent.appendChild(style);
+  }
+
+  link.href = href;
+  style.textContent = `* { font-family: "${family}", sans-serif !important; }`;
+}
+
+function loadFontPreviews() {
+  if (document.getElementById("font-preview-link")) return;
+  const link = document.createElement("link");
+  link.id = "font-preview-link";
+  link.rel = "stylesheet";
+  link.href = `https://fonts.googleapis.com/css2?${FONTS.map(f => "family=" + f.replace(/ /g, "+")).join("&")}&display=swap`;
+  (document.head || document.documentElement).appendChild(link);
+}
+
 function escapeHTML(str) {
   const div = document.createElement("div");
   div.textContent = str;
@@ -63,6 +122,217 @@ function formatDate(dateString) {
     hour: "2-digit",
     minute: "2-digit"
   });
+}
+
+function renderSidebarItem(item, weeknummer) {
+  let weeks = "";
+  for (let w = 1; w <= weeknummer; w++) {
+    weeks += `
+            <li>
+                <button data-week="${w}" data-vakacro="${item.vakAcro}" data-richting="${item.richting}">Week ${w}</button>
+            </li>
+        `;
+  }
+
+  return `
+    <li>
+        <button id="${item.vakAcro}" data-richting="${item.richting}">
+            <span class="arrow"></span>
+            <span>${item.volgnummer ? item.volgnummer + ". " : ""}${item.vak_omschrijving} ${item.richting === klas ? "" : `(${item.richting})`}</span>
+        </button>
+
+        <ul class="submenu">
+            ${weeks}
+        </ul>
+    </li>
+`;
+}
+
+function renderExamens(overzichten) {
+  const main = document.querySelector(".main-content");
+  main.innerHTML = ``;
+}
+
+function showMainSpinner() {
+  if (localStorage.getItem("spinnerOff") === "1") return;
+  const main = document.querySelector(".main-content");
+  main.innerHTML = `<div class="spinner"></div>`;
+}
+
+function renderTasks(items) {
+  const main = document.querySelector(".main-content");
+
+  main.innerHTML = items.length
+    ? items.map(t => {
+      const labdoelen = [...(t.labdoelen ?? [])]
+        .sort((a, b) => Number(a.sorteer_volgorde) - Number(b.sorteer_volgorde));
+      const blocks = [];
+
+      if (labdoelen.length) {
+        blocks.push(`
+      <div class="succescriteria-text __BG__">
+        <img src="${succescriteria_photo}" class="succescriteria_photo"><span><b>Succescriteria:</b></span>
+        <ul>
+          ${labdoelen.map(l => `
+            <li class="labdoel-item" style="cursor: pointer; user-select: none;">
+              <i>${escapeHTML(l.omschrijving.trim())}&nbsp;(${escapeHTML(l.lpd_code.trim())})</i>
+            </li>`).join("")}
+        </ul>
+      </div>
+    `);
+      }
+
+      if (t.voorkennis) {
+        blocks.push(`
+      <div class="voorkennis-text __BG__">
+        <img src="${voorkennis_photo}" class="voorkennis_photo"><span><b>Voorkennis:</b></span>
+        <ul>
+          ${DOMPurify.sanitize(t.voorkennis, {
+          ALLOWED_TAGS: [
+            'b', 'i', 'strong',
+            'a',
+            'ul', 'ol', 'li',
+            'p', 'br',
+            'mark'
+          ],
+          ALLOWED_ATTR: ['href']
+        })}
+        </ul>
+      </div>
+    `);
+      }
+
+      if (t.instructie) {
+        blocks.push(`
+      <div class="instructie-text __BG__">
+        <img src="${instructie_photo}" class="instructie_photo"><span><b>Instructie:</b></span>
+        <ul>
+          ${DOMPurify.sanitize(t.instructie, {
+          ALLOWED_TAGS: [
+            'b', 'i', 'strong',
+            'a',
+            'ul', 'ol', 'li',
+            'p', 'br',
+            'mark'
+          ],
+          ALLOWED_ATTR: ['href']
+        })}
+        </ul>
+      </div>
+    `);
+      }
+
+      if (t.bronnen && t.bronnen.length) {
+        const sortedBronnen = [...t.bronnen]
+          .sort((a, b) => Number(a.volgorde) - Number(b.volgorde));
+
+        blocks.push(`
+  <div class="bronnen-text __BG__">
+    <img src="${bronnen_photo}" class="bronnen_photo"><span><b>Bronnen:</b></span>
+    <ul>
+      ${sortedBronnen.map(b => `<li><a href="${escapeHTML(b.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(b.label)}</a></li>`).join("")}
+    </ul>
+  </div>
+`);
+      }
+
+      if (t.inleveracties && t.inleveracties.length) {
+        const sorted = [...t.inleveracties].sort((a, b) => Number(a.volgorde) - Number(b.volgorde));
+        blocks.push(`
+  <div class="classroom-text __BG__">
+<img src="${classroom_photo}" class="classroom_photo"><span><b>Inleveren:</b></span>
+<ul>
+  ${sorted.map(a => {
+          const deadlineText = a.deadline ? ` Deadline: ${escapeHTML(formatDate(a.deadline))}` : "";
+          if (!a.waarde) {
+            return `<li><span>Inleveren in ${escapeHTML(a.type)}.${deadlineText}</span></li>`;
+          } else {
+            return `<li><a href="${escapeHTML(a.waarde)}" target="_blank" rel="noopener noreferrer">Lever digitaal in ${escapeHTML(a.type)}.${deadlineText}</a></li>`;
+          }
+        }).join("")}
+</ul>
+  </div>
+`);
+      }
+
+      const coloredBlocks = blocks
+        .map((html, i) => html.replace("__BG__", i % 2 === 0 ? "bg-grey" : "bg-white"))
+        .join("");
+
+      return `
+  <div class="header-bar">
+    <span>${escapeHTML(t.opdracht_code)}:&nbsp;&nbsp;${escapeHTML(t.titel)}&nbsp;&nbsp;&nbsp;&nbsp;(${escapeHTML(t.werktijd_label)})</span>
+  </div>
+  ${coloredBlocks}
+`;
+    }).join("")
+    : `<div class="header-bar"><span>Geen taken voor deze week</span></div>`;
+
+  main.querySelectorAll(".labdoel-item").forEach(li => {
+    li.addEventListener("click", () => {
+      li.style.textDecoration = li.style.textDecoration === "line-through" ? "none" : "line-through";
+    });
+  });
+}
+
+function prepareStudiewijzer(html, weekCode) {
+  const marks = JSON.parse(localStorage.getItem("studiewijzerMarks") || "{}");
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  let section = "";
+
+  doc.querySelectorAll("tr").forEach(tr => {
+    const cells = tr.querySelectorAll(":scope > td");
+
+    if (cells.length === 1 && cells[0].colSpan === 6 && /font-weight:\s*bold/.test(cells[0].getAttribute("style") || "")) {
+      section = cells[0].textContent.trim();
+      return;
+    }
+    if (cells.length !== 6 || !cells[0].querySelector("b")) return;
+
+    const code = cells[0].textContent.trim();
+    const titel = cells[2].textContent.trim();
+    const base = `${user_data.user_id}|${weekCode}|${section}|${code}|${titel}`;
+
+    cells[2].dataset.task = "1";
+    cells[2].dataset.section = section;
+    cells[2].dataset.code = code;
+    cells[2].dataset.titel = titel;
+
+    [4, 5].forEach(i => {
+      const key = `${base}|${i}`;
+      cells[i].dataset.mark = key;
+      cells[i].textContent = marks[key] ? "X" : "";
+    });
+  });
+
+  const style = doc.createElement("style");
+  style.textContent = `
+    td[data-mark] { text-align: center; cursor: pointer; user-select: none; }
+    td[data-mark]:hover { background: #f0f0f0; }
+    td[data-task] { cursor: pointer; }
+    td[data-task]:hover { text-decoration: underline; }
+  `;
+  doc.head.appendChild(style);
+
+  const script = doc.createElement("script");
+  script.textContent = `
+    document.addEventListener("click", function (e) {
+      var cell = e.target.closest("[data-mark]");
+      if (cell) {
+        var on = cell.textContent.trim() === "";
+        cell.textContent = on ? "X" : "";
+        parent.postMessage({ type: "studiewijzer-mark", key: cell.dataset.mark, on: on }, "*");
+        return;
+      }
+      var task = e.target.closest("[data-task]");
+      if (task) {
+        parent.postMessage({ type: "studiewijzer-open", section: task.dataset.section, code: task.dataset.code, titel: task.dataset.titel }, "*");
+      }
+    });
+  `;
+  doc.body.appendChild(script);
+
+  return doc.documentElement.outerHTML;
 }
 
 function renderHome() {
@@ -167,6 +437,26 @@ function buildSettingsContent() {
       </div>
     `).join("")}
 
+    <div class="setting setting-font">
+      <label>Font</label>
+      <div class="font-list" id="fontList">
+        <button type="button" class="font-option" data-font="">Default</button>
+        ${FONTS.map(f => `
+        <button type="button" class="font-option" data-font="${f}">
+          <span class="font-sample" style="font-family: '${f}', sans-serif !important">Abc</span>
+          <span style="font-family: '${f}', sans-serif !important">${f}</span>
+        </button>`).join("")}
+      </div>
+    </div>
+    <div class="setting">
+      <label for="dyslexicFont">Dyslexie-lettertype gebruiken</label>
+      <input type="checkbox" id="dyslexicFont">
+    </div>
+    <div class="setting">
+      <label for="spinnerEnabled">Laadspinner tonen</label>
+      <input type="checkbox" id="spinnerEnabled">
+    </div>
+
     <style>
       .setting {
         display: flex;
@@ -206,6 +496,43 @@ function buildSettingsContent() {
       .reset-btn:active {
         background: rgba(0, 0, 0, 0.15);
       }
+      .setting-font {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+      }
+      .font-list {
+        max-height: 130px;
+        overflow-y: auto;
+        border: 1px solid rgba(0, 0, 0, 0.15);
+        border-radius: 8px;
+      }
+      .font-list.disabled {
+        opacity: 0.5;
+        pointer-events: none;
+      }
+      .font-option {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        width: 100%;
+        padding: 4px 10px;
+        font-size: 13px;
+        border: none;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+      }
+      .font-option:hover {
+        background: rgba(0, 0, 0, 0.06);
+      }
+      .font-option.selected {
+        background: rgba(0, 0, 0, 0.08);
+        box-shadow: inset 3px 0 0 var(--main-color);
+      }
+      .font-sample {
+        font-size: 16px;
+      }
     </style>
   `;
 
@@ -225,6 +552,41 @@ function buildSettingsContent() {
       document.documentElement.style.removeProperty(cssVar);
       input.value = fallback;
     });
+  });
+
+  loadFontPreviews();
+
+  const fontList = wrap.querySelector("#fontList");
+  const dyslexicToggle = wrap.querySelector("#dyslexicFont");
+  const savedFont = localStorage.getItem("fontFamily") || "";
+
+  fontList.querySelectorAll(".font-option").forEach(option => {
+    option.classList.toggle("selected", option.dataset.font === savedFont);
+  });
+  dyslexicToggle.checked = localStorage.getItem("dyslexicFont") === "1";
+  fontList.classList.toggle("disabled", dyslexicToggle.checked);
+
+  fontList.addEventListener("click", (e) => {
+    const option = e.target.closest(".font-option");
+    if (!option) return;
+    if (option.dataset.font) localStorage.setItem("fontFamily", option.dataset.font);
+    else localStorage.removeItem("fontFamily");
+    fontList.querySelectorAll(".font-option").forEach(o => o.classList.toggle("selected", o === option));
+    applyFont();
+  });
+
+  dyslexicToggle.addEventListener("change", (e) => {
+    if (e.target.checked) localStorage.setItem("dyslexicFont", "1");
+    else localStorage.removeItem("dyslexicFont");
+    fontList.classList.toggle("disabled", e.target.checked);
+    applyFont();
+  });
+
+  const spinnerToggle = wrap.querySelector("#spinnerEnabled");
+  spinnerToggle.checked = localStorage.getItem("spinnerOff") !== "1";
+  spinnerToggle.addEventListener("change", (e) => {
+    if (e.target.checked) localStorage.removeItem("spinnerOff");
+    else localStorage.setItem("spinnerOff", "1");
   });
 
   return wrap;
@@ -328,6 +690,8 @@ const observer = new MutationObserver(async () => {
   <main class="main-content"></main>
 `;
 
+    showMainSpinner();
+
     const quickBtn = document.getElementById("quickmenu-btn");
     const quickPopup = document.getElementById("quickmenu-popup");
 
@@ -368,7 +732,8 @@ const observer = new MutationObserver(async () => {
     ) || projectweken.data
       .filter(x => x.einddatum < today)
       .sort((a, b) => b.einddatum.localeCompare(a.einddatum))[0];
-    console.log(huidig_tijdperk);
+
+    let studiewijzerDialog = null;
 
     /* Button handlers */
     document.getElementById("settings-btn").addEventListener("click", openSettingsDialog);
@@ -378,7 +743,7 @@ const observer = new MutationObserver(async () => {
         const res = await apiFetch(
           `https://apps4lab.be/api/projecten/studiewijzer-preview?schooljaar=${actief.data.lang}&richting=${klas}&project=${huidig_tijdperk.projectnr}&projectweek_code=${huidig_tijdperk.code}&leerling_id=${user_data.user_id}`
         );
-        openDialog({ title: "Studiewijzer", html: res.data.html });
+        studiewijzerDialog = openDialog({ title: "Studiewijzer", html: prepareStudiewijzer(res.data.html, huidig_tijdperk.code) });
       } catch (err) {
         console.error(err);
       }
@@ -410,168 +775,117 @@ const observer = new MutationObserver(async () => {
 
     /* Renders the homepage */
     renderHome();
-
+    /* Vakken */
     const deelprojecten = await apiFetch(`https://apps4lab.be/api/projecten/leerling-deelprojecten?leerling_id=${user_data.user_id}&schooljaar=${actief.data.lang}&project=${huidig_tijdperk.projectnr}`);
-    let sidebarHTML = "";
-    for (let i = 0; i < deelprojecten.data.length; i++) {
+    const examenoverzichten = await apiFetch(`https://apps4lab.be/api/projecten/leerling-examenoverzichten?leerling_id=${user_data.user_id}&schooljaar=${actief.data.lang}`)
+      .catch(() => ({ data: [] }));
 
-      let weeks = "";
-      for (let weeks_to_check = 1; weeks_to_check <= huidig_tijdperk.weeknummer; weeks_to_check++) {
-        weeks += `
-            <li>
-                <button data-week="${weeks_to_check}" data-vakacro="${deelprojecten.data[i].vakAcro}" data-richting="${deelprojecten.data[i].richting}">Week ${weeks_to_check}</button>
-            </li>
-        `;
-      }
+    const TCODES_ID = "TCODES";
+    const tcodesVak = {
+      vakAcro: TCODES_ID,
+      richting: klas,
+      volgnummer: "",
+      vak_omschrijving: "T-codes"
+    };
+
+    const fetchOpdrachten = (vakAcro, richting) =>
+      vakAcro === TCODES_ID
+        ? apiFetch(`https://apps4lab.be/api/projecten/leerling-tcodes?leerling_id=${user_data.user_id}&schooljaar=${actief.data.lang}&project=${huidig_tijdperk.projectnr}`)
+        : apiFetch(`https://apps4lab.be/api/projecten/leerling-opdrachten?leerling_id=${user_data.user_id}&deelproject_id=${actief.data.lang}+-+${richting}+-+${vakAcro}&project=${huidig_tijdperk.projectnr}`);
+
+    let sidebarHTML = "";
+    if (examenoverzichten.data.length) {
       sidebarHTML += `
     <li>
-        <button id="${deelprojecten.data[i].vakAcro}" data-richting="${deelprojecten.data[i].richting}">
-            <span class="arrow"></span>
-            <span>${deelprojecten.data[i].volgnummer}. ${deelprojecten.data[i].vak_omschrijving} ${deelprojecten.data[i].richting === klas ? "" : `(${deelprojecten.data[i].richting})`}</span>
+        <button data-action="examens">
+            <span>Examens</span>
         </button>
-
-        <ul class="submenu">
-            ${weeks}
-        </ul>
     </li>
 `;
     }
+    for (const vak of [tcodesVak, ...deelprojecten.data]) {
+      sidebarHTML += renderSidebarItem(vak, huidig_tijdperk.weeknummer);
+    }
     document.querySelector(".sidebar ul").innerHTML = sidebarHTML;
 
+    async function openStudiewijzerTask({ section, code, titel }) {
+      studiewijzerDialog?.close();
+      showMainSpinner();
+
+      const clean = (str) => String(str ?? "").replace(/\s+/g, " ").trim();
+      let vak = null;
+      if (section === "T-codes") {
+        vak = tcodesVak;
+      } else {
+        const m = section.match(/^(\d+)\.\s*(.*)$/);
+        if (m) {
+          vak = deelprojecten.data.find(v => clean(m[2]).toLowerCase().startsWith(clean(v.vak_omschrijving).toLowerCase()))
+            ?? deelprojecten.data.find(v => String(v.volgnummer) === m[1]);
+        }
+      }
+
+      let task = null;
+      if (vak) {
+        try {
+          const taken = await fetchOpdrachten(vak.vakAcro, vak.richting);
+          const candidates = (taken.data?.opdrachten ?? [])
+            .filter(t => t.weeknummer == huidig_tijdperk.weeknummer && clean(t.opdracht_code) === clean(code));
+          task = candidates.find(t => clean(t.titel) === clean(titel)) ?? candidates[0] ?? null;
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
+      if (task) renderTasks([task]);
+      else document.querySelector(".main-content").innerHTML = `<div class="header-bar"><span>Taak niet gevonden</span></div>`;
+    }
+
+    window.addEventListener("message", (event) => {
+      const iframe = studiewijzerDialog?.dialog.querySelector("iframe");
+      if (!iframe || event.source !== iframe.contentWindow) return;
+      const msg = event.data;
+
+      if (msg?.type === "studiewijzer-mark" && typeof msg.key === "string") {
+        const marks = JSON.parse(localStorage.getItem("studiewijzerMarks") || "{}");
+        if (msg.on) marks[msg.key] = true;
+        else delete marks[msg.key];
+        localStorage.setItem("studiewijzerMarks", JSON.stringify(marks));
+      } else if (msg?.type === "studiewijzer-open") {
+        openStudiewijzerTask(msg);
+      }
+    });
+
     document.querySelector(".sidebar ul").addEventListener("click", async (event) => {
-      let main = null;
       let items = null;
       const button = event.target.closest("button");
       if (!button) return;
+
+      if (button.dataset.action === "examens") {
+        renderExamens(examenoverzichten.data);
+        return;
+      }
 
       const li = button.closest("li");
       const submenu = li.querySelector(":scope > ul");
       let taken = null;
       if (submenu) {
-        submenu.classList.toggle("open");
-        button.classList.toggle("open");
-        taken = await apiFetch(`https://apps4lab.be/api/projecten/leerling-opdrachten?leerling_id=${user_data.user_id}&deelproject_id=${actief.data.lang}+-+${button.dataset.richting}+-+${button.id}&project=${huidig_tijdperk.projectnr}`);
+        const arrowRect = button.querySelector(".arrow").getBoundingClientRect();
+        if (event.clientX >= arrowRect.left - 4 && event.clientX <= arrowRect.right + 4) {
+          submenu.classList.toggle("open");
+          button.classList.toggle("open");
+          return;
+        }
+        showMainSpinner();
+        taken = await fetchOpdrachten(button.id, button.dataset.richting);
         items = (taken.data?.opdrachten ?? [])
           .filter(t => t.weeknummer == huidig_tijdperk.weeknummer);
       } else {
-        taken = await apiFetch(`https://apps4lab.be/api/projecten/leerling-opdrachten?leerling_id=${user_data.user_id}&deelproject_id=${actief.data.lang}+-+${button.dataset.richting}+-+${button.dataset.vakacro}&project=${huidig_tijdperk.projectnr}`);
+        showMainSpinner();
+        taken = await fetchOpdrachten(button.dataset.vakacro, button.dataset.richting);
         items = (taken.data?.opdrachten ?? [])
           .filter(t => t.weeknummer == button.dataset.week);
       }
-      main = document.querySelector(".main-content");
-
-      main.innerHTML = items.length
-        ? items.map(t => {
-          const labdoelen = [...(t.labdoelen ?? [])]
-            .sort((a, b) => Number(a.sorteer_volgorde) - Number(b.sorteer_volgorde));
-
-          const blocks = [];
-
-          if (labdoelen.length) {
-            blocks.push(`
-          <div class="succescriteria-text __BG__">
-            <img src="${succescriteria_photo}" class="succescriteria_photo"><span><b>Succescriteria:</b></span>
-            <ul>
-              ${labdoelen.map(l => `
-                <li class="labdoel-item" style="cursor: pointer; user-select: none;">
-                  <i>${escapeHTML(l.omschrijving.trim())}&nbsp;(${escapeHTML(l.lpd_code.trim())})</i>
-                </li>`).join("")}
-            </ul>
-          </div>
-        `);
-          }
-
-          if (t.voorkennis) {
-            blocks.push(`
-          <div class="voorkennis-text __BG__">
-            <img src="${voorkennis_photo}" class="voorkennis_photo"><span><b>Voorkennis:</b></span>
-            <ul>
-              ${DOMPurify.sanitize(t.voorkennis, {
-              ALLOWED_TAGS: [
-                'b', 'i', 'strong',
-                'a',
-                'ul', 'ol', 'li',
-                'p', 'br',
-                'mark'
-              ],
-              ALLOWED_ATTR: ['href']
-            })}
-            </ul>
-          </div>
-        `);
-          }
-
-          if (t.instructie) {
-            blocks.push(`
-          <div class="instructie-text __BG__">
-            <img src="${instructie_photo}" class="instructie_photo"><span><b>Instructie:</b></span>
-            <ul>
-              ${DOMPurify.sanitize(t.instructie, {
-              ALLOWED_TAGS: [
-                'b', 'i', 'strong',
-                'a',
-                'ul', 'ol', 'li',
-                'p', 'br',
-                'mark'
-              ],
-              ALLOWED_ATTR: ['href']
-            })}
-            </ul>
-          </div>
-        `);
-          }
-
-          if (t.bronnen && t.bronnen.length) {
-            const sortedBronnen = [...t.bronnen]
-              .sort((a, b) => Number(a.volgorde) - Number(b.volgorde));
-
-            blocks.push(`
-      <div class="bronnen-text __BG__">
-        <img src="${bronnen_photo}" class="bronnen_photo"><span><b>Bronnen:</b></span>
-        <ul>
-          ${sortedBronnen.map(b => `<li><a href="${escapeHTML(b.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(b.label)}</a></li>`).join("")}
-        </ul>
-      </div>
-    `);
-          }
-
-          if (t.inleveracties && t.inleveracties.length) {
-            const sorted = [...t.inleveracties].sort((a, b) => Number(a.volgorde) - Number(b.volgorde));
-            blocks.push(`
-  <div class="classroom-text __BG__">
-    <img src="${classroom_photo}" class="classroom_photo"><span><b>Inleveren:</b></span>
-    <ul>
-      ${sorted.map(a => {
-              const deadlineText = a.deadline ? ` Deadline: ${escapeHTML(formatDate(a.deadline))}` : "";
-              if (!a.waarde) {
-                return `<li><span>Inleveren in ${escapeHTML(a.type)}.${deadlineText}</span></li>`;
-              } else {
-                return `<li><a href="${escapeHTML(a.waarde)}" target="_blank" rel="noopener noreferrer">Lever digitaal in ${escapeHTML(a.type)}.${deadlineText}</a></li>`;
-              }
-            }).join("")}
-    </ul>
-  </div>
-`);
-          }
-
-          const coloredBlocks = blocks
-            .map((html, i) => html.replace("__BG__", i % 2 === 0 ? "bg-grey" : "bg-white"))
-            .join("");
-
-          return `
-      <div class="header-bar">
-        <span>${escapeHTML(t.opdracht_code)}:&nbsp;&nbsp;${escapeHTML(t.titel)}&nbsp;&nbsp;&nbsp;&nbsp;(${escapeHTML(t.werktijd_label)})</span>
-      </div>
-      ${coloredBlocks}
-    `;
-        }).join("")
-        : `<div class="header-bar"><span>Geen taken voor deze week</span></div>`;
-
-      main.querySelectorAll(".labdoel-item").forEach(li => {
-        li.addEventListener("click", () => {
-          li.style.textDecoration = li.style.textDecoration === "line-through" ? "none" : "line-through";
-        });
-      });
+      renderTasks(items);
     });
 
   } catch (error) {
